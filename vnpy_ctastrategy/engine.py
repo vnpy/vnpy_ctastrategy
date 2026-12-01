@@ -727,8 +727,11 @@ class CtaEngine(BaseEngine):
             self.write_log(_("{}已经启动，请勿重复操作").format(strategy_name))
             return
 
-        self.call_strategy_func(strategy, strategy.on_start)
+        # Set trading status to True before calling on_start, so that
+        # trading operations issued inside on_start are not silently ignored
+        # (mirrors the behaviour of stop_strategy).
         strategy.trading = True
+        self.call_strategy_func(strategy, strategy.on_start)
 
         self.put_strategy_event(strategy)
 
