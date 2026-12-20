@@ -281,20 +281,11 @@ class StrategyManager(QtWidgets.QFrame):
         inited: bool = variables["inited"]
         trading: bool = variables["trading"]
 
-        if not inited:
-            return
-        self.init_button.setEnabled(False)
-
-        if trading:
-            self.start_button.setEnabled(False)
-            self.stop_button.setEnabled(True)
-            self.edit_button.setEnabled(False)
-            self.remove_button.setEnabled(False)
-        else:
-            self.start_button.setEnabled(True)
-            self.stop_button.setEnabled(False)
-            self.edit_button.setEnabled(True)
-            self.remove_button.setEnabled(True)
+        self.init_button.setEnabled(not inited)
+        self.start_button.setEnabled(inited and not trading)
+        self.stop_button.setEnabled(trading)
+        self.edit_button.setEnabled(not trading)
+        self.remove_button.setEnabled(not trading)
 
     def init_strategy(self) -> None:
         """初始化该策略。"""

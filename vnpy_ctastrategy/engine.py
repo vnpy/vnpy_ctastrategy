@@ -617,9 +617,9 @@ class CtaEngine(BaseEngine):
 
     def call_strategy_func(
         self, strategy: CtaTemplate, func: Callable, params: Any = None
-    ) -> None:
+    ) -> bool:
         """
-        调用策略函数并捕获抛出的异常。
+        调用策略函数，正常返回时视为成功，抛出异常时停止策略。
         """
         try:
             if params:
@@ -632,6 +632,9 @@ class CtaEngine(BaseEngine):
 
             msg: str = _("触发异常已停止\n{}").format(traceback.format_exc())
             self.write_log(msg, strategy)
+            return False
+
+        return True
 
     def add_strategy(
         self, class_name: str, strategy_name: str, vt_symbol: str, setting: dict
@@ -689,7 +692,9 @@ class CtaEngine(BaseEngine):
         self.write_log(_("{}开始执行初始化").format(strategy_name))
 
         # Call on_init function of strategy
-        self.call_strategy_func(strategy, strategy.on_init)
+        if not self.call_strategy_func(strategy, strategy.on_init):
+            self.put_strategy_event(strategy)
+            return
 
         # Restore strategy data(variables)
         data: dict | None = self.strategy_data.get(strategy_name, None)
@@ -727,8 +732,8 @@ class CtaEngine(BaseEngine):
             self.write_log(_("{}已经启动，请勿重复操作").format(strategy_name))
             return
 
-        self.call_strategy_func(strategy, strategy.on_start)
-        strategy.trading = True
+        if self.call_strategy_func(strategy, strategy.on_start):
+            strategy.trading = True
 
         self.put_strategy_event(strategy)
 

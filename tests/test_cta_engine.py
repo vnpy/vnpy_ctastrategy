@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from datetime import datetime
 from typing import cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -15,8 +16,16 @@ from vnpy.trader.object import (
     SubscribeRequest,
     TickData,
 )
-from vnpy_ctastrategy.base import APP_NAME, STOPORDER_PREFIX, StopOrder, StopOrderStatus
+from vnpy_ctastrategy.base import (
+    APP_NAME,
+    EVENT_CTA_LOG,
+    EVENT_CTA_STRATEGY,
+    STOPORDER_PREFIX,
+    StopOrder,
+    StopOrderStatus,
+)
 from vnpy_ctastrategy.engine import CtaEngine
+from vnpy_ctastrategy.locale import _
 from vnpy_ctastrategy.template import CtaTemplate
 
 
@@ -174,6 +183,86 @@ def rig(monkeypatch: pytest.MonkeyPatch) -> Iterator[EngineRig]:
 
 
 class TestCtaEngineLifecycle:
+    def test_init_exception_skips_restore_and_subscription(
+        self, rig: EngineRig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        engine: CtaEngine = rig.engine
+        strategy: MinimalStrategy = rig.strategy
+        events: list[Event] = cast(FakeEventEngine, engine.event_engine).events
+        events.clear()
+        engine.strategy_data["minimal"] = {"pos": 3}
+        monkeypatch.setattr(strategy, "on_init", Mock(side_effect=[RuntimeError("init failed"), False]))
+
+        engine.init_strategy("minimal").result()
+
+        assert strategy.inited is False
+        assert strategy.trading is False
+        assert strategy.pos == 0
+        assert not rig.gateway.subscriptions
+        logs: list[str] = [event.data.msg for event in events if event.type == EVENT_CTA_LOG]
+        assert any("RuntimeError: init failed" in msg for msg in logs)
+        assert _("{}初始化完成").format("minimal") not in logs
+        assert [event.data for event in events if event.type == EVENT_CTA_STRATEGY] == [strategy.get_data()]
+
+        engine.init_strategy("minimal").result()
+        assert strategy.inited is True
+        assert strategy.pos == 3
+        assert len(rig.gateway.subscriptions) == 1
+
+    def test_start_exception_requires_reinitialization(
+        self, rig: EngineRig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        engine: CtaEngine = rig.engine
+        strategy: MinimalStrategy = rig.strategy
+        engine._init_strategy("minimal")
+        events: list[Event] = cast(FakeEventEngine, engine.event_engine).events
+        events.clear()
+        monkeypatch.setattr(strategy, "on_start", Mock(side_effect=[RuntimeError("start failed"), False]))
+
+        engine.start_strategy("minimal")
+
+        assert strategy.inited is False
+        assert strategy.trading is False
+        assert strategy.buy(3500, 1) == []
+        assert [event.data for event in events if event.type == EVENT_CTA_STRATEGY] == [strategy.get_data()]
+
+        engine._init_strategy("minimal")
+        engine.start_strategy("minimal")
+        assert strategy.inited is True
+        assert strategy.trading is True
+
+    def test_trading_stays_disabled_during_start(
+        self, rig: EngineRig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rig.engine._init_strategy("minimal")
+        monkeypatch.setattr(rig.strategy, "on_start", lambda: rig.strategy.buy(3500, 1))
+        rig.engine.start_strategy("minimal")
+        assert not rig.gateway.order_requests
+        assert rig.strategy.trading is True
+
+    def test_buttons_allow_reinitialization_after_start_failure(self, rig: EngineRig) -> None:
+        from vnpy.trader.ui import QtWidgets
+        from vnpy_ctastrategy.ui.widget import CtaManager, StrategyManager
+
+        _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["pytest", "-platform", "offscreen"])
+        strategy: MinimalStrategy = rig.strategy
+        manager: StrategyManager = StrategyManager(Mock(spec=CtaManager), rig.engine, strategy.get_data())
+        strategy.inited = True
+        manager.update_data(strategy.get_data())
+        assert not manager.init_button.isEnabled()
+        assert manager.start_button.isEnabled()
+
+        strategy.inited = False
+        manager.update_data(strategy.get_data())
+        assert manager.init_button.isEnabled()
+        assert not manager.start_button.isEnabled()
+        assert not manager.stop_button.isEnabled()
+
+        rig.engine._init_strategy("minimal")
+        manager.update_data(strategy.get_data())
+        assert not manager.init_button.isEnabled()
+        assert manager.start_button.isEnabled()
+
     def test_init_start_stop_sets_state_flags(self, rig: EngineRig) -> None:
         strategy: MinimalStrategy = rig.strategy
         engine: CtaEngine = rig.engine
