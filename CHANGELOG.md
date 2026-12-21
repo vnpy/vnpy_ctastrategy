@@ -1,3 +1,8 @@
+# 1.5.1版本
+
+1. 修复策略初始化和启动抛出异常后的状态回退及界面按钮显示问题
+2. 将Ruff和Mypy的检查目标对齐Python 3.13
+
 # 1.5.0版本
 
 1. 外部通知改为MainEngine.send_notification
