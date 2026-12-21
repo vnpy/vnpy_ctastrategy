@@ -56,7 +56,7 @@ path = "vnpy_ctastrategy/locale/build_hook.py"
 "vnpy_ctastrategy/locale/en/LC_MESSAGES/vnpy_ctastrategy.mo" = "vnpy_ctastrategy/locale/en/LC_MESSAGES/vnpy_ctastrategy.mo"
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py313"
 output-format = "full"
 
 [tool.ruff.lint]
@@ -70,7 +70,7 @@ select = [
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.13"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
